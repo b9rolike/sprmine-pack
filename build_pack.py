@@ -149,7 +149,9 @@ grid = [''.join(chars[r * cols:(r + 1) * cols]).ljust(cols, '\u0000') for r in r
 fd = os.path.join(P, 'assets/sprhub/font'); td = os.path.join(P, 'assets/sprhub/textures/guide'); os.makedirs(fd, exist_ok=True); os.makedirs(td, exist_ok=True)
 sheet.save(os.path.join(td, 'text.png'))
 # one font per line height (ascent = px of the glyph top above the action bar baseline)
-ASCENTS = {'name': 40, 'd0': 26, 'd1': 16, 'd2': 6, 'd3': -4, 'hint': -42, **{f'a{k}': 56 + 24 * k - 7 for k in range(6)}}
+# measured on dialogue_box_tavern.png (box top = ascent 42): tab fill rows 3-12 -> name caps at row 4; body fill from
+# row 15 -> first line at row 21 (6 px pad), 10 px a line; hint 5 px under the box
+ASCENTS = {'name': 38, 'd0': 21, 'd1': 11, 'd2': 1, 'd3': -9, 'hint': -42, **{f'a{k}': 56 + 24 * k - 7 for k in range(6)}}
 for k, a in ASCENTS.items():
     json.dump({"providers": [{"type": "space", "advances": {" ": 4}},
                              {"type": "bitmap", "file": "sprhub:guide/text.png", "height": CELL_H, "ascent": a + TOP, "chars": grid}]},
