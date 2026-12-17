@@ -4,7 +4,7 @@
 #       broken path sprmine:font/statuses-v4.png fixed to minecraft:font/statuses-v4.png (the file lives there)
 #   + LuxDialogues images (assets/luxdialogues/textures/luxdialogues/*)
 #   + hub guide dialog frame in the LuxDialogues layout: own fonts sprhub:guide_* (no code points shared with other fonts)
-# Usage: python build_pack.py A.zip B.zip LUX_PACK_DIR MC_FONT_DIR SKIN_PNG OUT_DIR
+# Usage: python build_pack.py A.zip B.zip LUX_PACK_DIR MC_FONT_DIR SKIN_PNG OUT_DIR [LUX_OUTPUT_DIR LUX_EXAMPLE_FONT_JSON LUX_LINES_YML]
 # Writes OUT_DIR/pack/ (tree), OUT_DIR/SPRmine-pack.zip, OUT_DIR/guide_widths.txt (advances for the plugin), sha1.
 import sys, os, json, zipfile, shutil, hashlib
 from PIL import Image, ImageDraw
@@ -39,18 +39,85 @@ for p in db['providers']:
     clash = [hex(ord(c)) for row in p.get('chars', []) for c in row if ord(c) in used]
     if clash: raise SystemExit('clash ' + str(clash))
     da['providers'].append(p)
+# Pack A had include/default BEFORE include/space: the space then comes from ascii.png as an empty 1 px glyph and all text
+# sticks together (owner's video 17.12). Vanilla order: include/space, then glyphs, include/default (not uniform), unifont.
+refs = [p for p in da['providers'] if p.get('type') == 'reference']
+rest = [p for p in da['providers'] if p.get('type') != 'reference']
+da['providers'] = [{"type": "reference", "id": "minecraft:include/space"}] + rest + [
+    {"type": "reference", "id": "minecraft:include/default", "filter": {"uniform": False}},
+    {"type": "reference", "id": "minecraft:include/unifont"}]
 json.dump(da, open(fa, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 shutil.rmtree(tmpb)
+# LuxDialogues generated pack (plugins/LuxDialogues/Output after "ld create-pack"), if given: its namespace wins
+if len(sys.argv) > 7 and os.path.isdir(sys.argv[7]):
+    src = os.path.join(sys.argv[7], 'assets', 'luxdialogues')
+    for root, _, files in os.walk(src):
+        for fn in files:
+            f = os.path.join(root, fn); dst = os.path.join(P, 'assets', 'luxdialogues', os.path.relpath(f, src))
+            os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copyfile(f, dst)
+    print('merged LuxDialogues output')
 
 # LuxDialogues images, merged as its own namespace (the plugin is not installed on the test: no ProtocolLib / licence)
 ld = os.path.join(P, 'assets/luxdialogues/textures/luxdialogues'); os.makedirs(ld, exist_ok=True)
-for fn in os.listdir(os.path.join(LUX, 'Images')):
+LUX_OUT = len(sys.argv) > 7 and os.path.isdir(sys.argv[7])
+for fn in ([] if LUX_OUT else os.listdir(os.path.join(LUX, 'Images'))):
     if fn.endswith('.png'): shutil.copyfile(os.path.join(LUX, 'Images', fn), os.path.join(ld, fn))
 snd = os.path.join(P, 'assets/luxdialogues/sounds'); os.makedirs(snd, exist_ok=True)
-for fn in os.listdir(os.path.join(LUX, 'Sounds')):
+for fn in ([] if LUX_OUT else os.listdir(os.path.join(LUX, 'Sounds'))):
     if fn.endswith('.ogg'): shutil.copyfile(os.path.join(LUX, 'Sounds', fn), os.path.join(snd, fn))
-json.dump({k: {"sounds": [f"luxdialogues:{k}"]} for k in ('beep', 'ding', 'selection', 'typing')},
-          open(os.path.join(P, 'assets/luxdialogues/sounds.json'), 'w'), indent=1)
+if not LUX_OUT:
+    json.dump({k: {"sounds": [f"luxdialogues:{k}"]} for k in ('beep', 'ding', 'selection', 'typing')},
+              open(os.path.join(P, 'assets/luxdialogues/sounds.json'), 'w'), indent=1)
+
+# ---------------- LuxDialogues line fonts. The plugin builds them in "ld create-pack" from textures it downloads from
+# lobfile.com - that link is dead (404, 17.12), so the build stops after the image font. Same result made here:
+# its own template Pack/Lines/example_font.json (ascent "x"/"x+n" per provider), glyph cells 86 px tall with the
+# glyph on top (like its 256 px image canvases), glyphs from the vanilla bitmaps; unicode_page providers dropped.
+if len(sys.argv) > 9 and os.path.isfile(sys.argv[8]) and os.path.isfile(sys.argv[9]):
+    import re, yaml
+    tpl = open(sys.argv[8], encoding='utf-8').read()
+    lines_cfg = yaml.safe_load(open(sys.argv[9], encoding='utf-8'))
+    vinc = json.load(open(os.path.join(MCF, 'assets/minecraft/font/include/default.json'), encoding='utf-8'))
+    vglyph = {}
+    for vp in vinc['providers']:
+        im = Image.open(os.path.join(MCF, vp['file'].replace('minecraft:', 'assets/minecraft/textures/'))).convert('RGBA')
+        cw = im.width // len(vp['chars'][0]); ch = im.height // len(vp['chars'])
+        for r, row in enumerate(vp['chars']):
+            for c, chh in enumerate(row):
+                if chh not in vglyph: vglyph[chh] = im.crop((c * cw, r * ch, c * cw + cw, r * ch + ch))
+    keep = []
+    body = re.sub(r'"ascent"\s*:\s*(x(?:[+-]\d+)?)', lambda m: '"ascent": "' + m.group(1) + '"', tpl)
+    for prov in json.loads(body)['providers']:
+        f = prov.get('file', '')
+        if 'unicode_page' in f: continue
+        if prov['type'] == 'bitmap':
+            rows = prov['chars']; cols = max(len(r) for r in rows)
+            src = [vglyph.get(c) for r in rows for c in r if vglyph.get(c) is not None]
+            cw = max(g.width for g in src); hc = prov['height']
+            sheet = Image.new('RGBA', (cols * cw, len(rows) * hc), (0, 0, 0, 0))
+            for r, row in enumerate(rows):
+                for c, chh in enumerate(row):
+                    g = vglyph.get(chh)
+                    if g is not None: sheet.paste(g, (c * cw, r * hc))
+            tp = os.path.join(P, 'assets/luxdialogues/textures', f.split(':', 1)[1]); os.makedirs(os.path.dirname(tp), exist_ok=True)
+            sheet.save(tp)
+        keep.append(prov)
+    def font_for(asc):
+        out = []
+        for prov in keep:
+            q = dict(prov)
+            if 'ascent' in q:
+                a = q['ascent']; q['ascent'] = asc + (int(a[1:]) if len(a) > 1 else 0)
+            out.append(q)
+        return {"providers": out}
+    fdir = os.path.join(P, 'assets/luxdialogues/font'); os.makedirs(fdir, exist_ok=True)
+    made = {'luxdialogues_line_name': lines_cfg['Character-Name']['ascent']}
+    dl, al = lines_cfg['Dialogue-Lines'], lines_cfg['Answer-Lines']
+    for i in range(1, dl['count'] + 1): made[f'luxdialogues_line_{i}'] = dl['ascent'] - (i - 1) * dl['space']
+    for i in range(1, al['count'] + 1): made[f'luxdialogues_answer_{i}'] = al['ascent'] - (i - 1) * al['space']
+    for n, a in made.items():
+        json.dump(font_for(a), open(os.path.join(fdir, n + '.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    print('lux line fonts', made)
 
 # ---------------- guide frame: text sheet (ASCII + Cyrillic from the vanilla bitmaps) with room to shift lines up
 CELL_H = 48                      # 8 px glyph on top, transparent below: ascent can go up to 48
