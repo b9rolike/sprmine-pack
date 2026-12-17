@@ -120,72 +120,59 @@ if len(sys.argv) > 9 and os.path.isfile(sys.argv[8]) and os.path.isfile(sys.argv
     print('lux line fonts', made)
 
 # ---------------- guide frame: text sheet (ASCII + Cyrillic from the vanilla bitmaps) with room to shift lines up
-CELL_H = 48                      # 8 px glyph on top, transparent below: ascent can go up to 48
+CELL_H = 176                     # 8 px glyph on top, transparent below: ascent can go up to 176 (answer buttons)
 inc = json.load(open(os.path.join(MCF, 'assets/minecraft/font/include/default.json'), encoding='utf-8'))
-glyph = {}
+glyph = {}   # char -> (image, rows above the ascii glyph top): accented glyphs (й, ё, ·) stand 3 px higher
 for p in inc['providers']:
-    if 'ascii' not in p['file'] and 'nonlatin' not in p['file']: continue
     im = Image.open(os.path.join(MCF, p['file'].replace('minecraft:', 'assets/minecraft/textures/'))).convert('RGBA')
     cw = im.width // len(p['chars'][0]); ch = im.height // len(p['chars'])
+    lift = p.get('ascent', 7) - 7
     for r, row in enumerate(p['chars']):
         for c, chh in enumerate(row):
             if chh in ('\u0000', ' ') or chh in glyph: continue
             g = im.crop((c * cw, r * ch, c * cw + cw, r * ch + ch))
             if g.getbbox() is None: continue
-            glyph[chh] = g
-want = [chr(i) for i in range(33, 127)] + [chr(i) for i in range(0x410, 0x450)] + list('«»—–…')
+            glyph[chh] = (g, lift)
+want = [chr(i) for i in range(33, 127)] + [chr(i) for i in range(0x410, 0x450)] + list('ЁёЙй«»—–…·№')
 chars = [c for c in want if c in glyph]
-cols = 16; rows = (len(chars) + cols - 1) // cols
-sheet = Image.new('RGBA', (cols * 8, rows * CELL_H), (0, 0, 0, 0))
+missing = [c for c in want if c not in glyph]
+if missing: print('no glyph for', missing)
+TOP = 3                                  # ascii glyphs sit 3 px down in the cell, accented ones start at the top
+cols = 16; rows = (len(chars) + cols - 1) // cols; CW = 9
+sheet = Image.new('RGBA', (cols * CW, rows * CELL_H), (0, 0, 0, 0))
 widths = {' ': 4}
 for i, c in enumerate(chars):
-    g = glyph[c]; sheet.paste(g, ((i % cols) * 8, (i // cols) * CELL_H))
+    g, lift = glyph[c]
+    sheet.paste(g, ((i % cols) * CW, (i // cols) * CELL_H + TOP - lift))
     bb = g.getbbox(); widths[c] = (bb[2] if bb else 0) + 1
 grid = [''.join(chars[r * cols:(r + 1) * cols]).ljust(cols, '\u0000') for r in range(rows)]
 fd = os.path.join(P, 'assets/sprhub/font'); td = os.path.join(P, 'assets/sprhub/textures/guide'); os.makedirs(fd, exist_ok=True); os.makedirs(td, exist_ok=True)
 sheet.save(os.path.join(td, 'text.png'))
 # one font per line height (ascent = px of the glyph top above the action bar baseline)
-ASCENTS = {'name': 1, 'd0': -14, 'd1': -24, 'd2': -34, 'd3': -44, 'hint': -54, 'a0': 36, 'a1': 26, 'a2': 16, 'a3': 6}
+ASCENTS = {'name': 40, 'd0': 26, 'd1': 16, 'd2': 6, 'd3': -4, 'hint': -42, **{f'a{k}': 56 + 24 * k - 7 for k in range(6)}}
 for k, a in ASCENTS.items():
     json.dump({"providers": [{"type": "space", "advances": {" ": 4}},
-                             {"type": "bitmap", "file": "sprhub:guide/text.png", "height": CELL_H, "ascent": a, "chars": grid}]},
+                             {"type": "bitmap", "file": "sprhub:guide/text.png", "height": CELL_H, "ascent": a + TOP, "chars": grid}]},
               open(os.path.join(fd, f'guide_{k}.json'), 'w', encoding='utf-8'), ensure_ascii=False)
 
-# ---------------- frame images (LuxDialogues layout, SPR colours baked in; shadow is switched off in the plugin)
-def rrect(w, h, fill, border):
-    im = Image.new('RGBA', (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    d.rectangle((1, 0, w - 2, h - 1), fill=border); d.rectangle((0, 1, w - 1, h - 2), fill=border)
-    d.rectangle((2, 1, w - 3, h - 2), fill=fill); d.rectangle((1, 2, w - 2, h - 3), fill=fill)
-    return im
-BG, BR = (14, 16, 28, 225), (64, 68, 96, 255)
-imgs = {}
-imgs['box'] = (rrect(262, 54, BG, BR), -10)          # dialogue box: x -131..131, y -10..-64
-imgs['ans'] = (rrect(152, 46, BG, BR), 42)           # answers: above the box, right side
-tab = rrect(36, 13, (242, 179, 61, 255), (190, 130, 30, 255)); imgs['tab'] = (tab, 3)
-sk = Image.open(SKIN).convert('RGBA').crop((8, 8, 16, 16)).resize((32, 32), Image.NEAREST)
-av = rrect(38, 38, (30, 34, 52, 255), (242, 179, 61, 255)); av.paste(sk, (3, 3), sk); imgs['avatar'] = (av, -12)
-hand = Image.open(os.path.join(LUX, 'Images', 'hand.png')).convert('RGBA')
-hand = Image.eval(hand, lambda v: v)
-hp = Image.new('RGBA', (hand.width, hand.height), (0, 0, 0, 0)); px = hand.load(); q = hp.load()
-for x in range(hand.width):
-    for y in range(hand.height):
-        r, g, b, al = px[x, y]
-        if al: q[x, y] = (int(242 * r / 255), int(179 * g / 255), int(61 * b / 255), al)
+# ---------------- frame images: the SPR "tavern" LuxDialogues skin from pack A (owner 17.12, variant A), drawn by
+# SPRHub2 itself (LuxDialogues' own click handler fails with the spectator camera). Box: ascent 32 (name tab on top);
+# answer buttons stacked above the box on the right: slot k top at 46 + 24k, padded canvases so ascent <= height.
 providers = [{"type": "space", "advances": {}}]
 cp = 0xE000
 names = {}
-for k, (im, asc) in imgs.items():
-    h = im.height
-    if asc > h:  # room above the baseline: transparent rows under the picture
-        pad = Image.new('RGBA', (im.width, asc), (0, 0, 0, 0)); pad.paste(im, (0, 0)); im = pad; h = asc
-    im.save(os.path.join(td, k + '.png'))
-    providers.append({"type": "bitmap", "file": f"sprhub:guide/{k}.png", "height": h, "ascent": asc, "chars": [chr(cp)]})
-    names[k] = cp; widths[chr(cp)] = imgs[k][0].width + 1; cp += 1
-for i, a in enumerate((36, 26, 16, 6)):   # pointer for each answer row
-    a2 = a - 0
-    pad = Image.new('RGBA', (hp.width, max(hp.height, a2)), (0, 0, 0, 0)); pad.paste(hp, (0, 0)); pad.save(os.path.join(td, f'hand{i}.png'))
-    providers.append({"type": "bitmap", "file": f"sprhub:guide/hand{i}.png", "height": pad.height, "ascent": a2, "chars": [chr(cp)]})
-    names[f'hand{i}'] = cp; widths[chr(cp)] = hp.width + 1; cp += 1
+gui = os.path.join(P, 'assets/luxdialogues/textures/gui')
+box = Image.open(os.path.join(gui, 'dialogue_box_tavern.png')).convert('RGBA')
+providers.append({"type": "bitmap", "file": "luxdialogues:gui/dialogue_box_tavern.png", "height": box.height, "ascent": 42, "chars": [chr(cp)]})
+names['box'] = cp; widths[chr(cp)] = box.getbbox()[2] + 1; cp += 1
+for state, fn in (('btn', 'button_tavern.png'), ('btnsel', 'button_tavern_selected.png')):
+    b = Image.open(os.path.join(gui, fn)).convert('RGBA')
+    for k in range(6):
+        asc = 56 + 24 * k
+        can = Image.new('RGBA', (b.width, max(asc, b.height)), (0, 0, 0, 0)); can.paste(b, (0, 0))
+        can.save(os.path.join(td, f'{state}{k}.png'))
+        providers.append({"type": "bitmap", "file": f"sprhub:guide/{state}{k}.png", "height": can.height, "ascent": asc, "chars": [chr(cp)]})
+        names[f'{state}{k}'] = cp; widths[chr(cp)] = b.getbbox()[2] + 1; cp += 1
 # spaces: powers of two both ways
 adv = {}
 for i in range(10):
@@ -196,6 +183,22 @@ json.dump({"providers": providers}, open(os.path.join(fd, 'guide_ui.json'), 'w',
 with open(os.path.join(OUT, 'guide_widths.txt'), 'w', encoding='utf-8') as f:
     for k, v in names.items(): f.write(f"@{k} {v:X}\n")
     for c, w in sorted(widths.items()): f.write(f"{ord(c):X} {w}\n")
+
+# ---------------- SPRmine logo floating over the login screen (SPRAuthScreen logo.*): one glyph U+E000 in fonts
+# sprhub:logo_0..85, ascent 54 + 2*i (the logo's bottom from the action bar baseline up to 170 px above it)
+LOGO = os.environ.get('SPR_LOGO', 'H:/SPR 2.0/docs/research/img/logo-sprmine.png')
+if os.path.isfile(LOGO):
+    # 17.12 (owner): smoother - the texture is 4x the on-screen size (the client scales it down), 80 px wide on screen
+    Q = 4; lw = 80
+    lg = Image.open(LOGO).convert('RGBA'); lg = lg.crop(lg.getbbox())
+    lh = round(lg.height * lw / lg.width)
+    lg = lg.resize((lw * Q, lh * Q), Image.LANCZOS)
+    canvas = Image.new('RGBA', (lw * Q, 256 * Q), (0, 0, 0, 0)); canvas.paste(lg, (0, 0))
+    canvas.save(os.path.join(td, 'logo.png'))
+    for i in range(86):
+        json.dump({"providers": [{"type": "bitmap", "file": "sprhub:guide/logo.png", "height": 256, "ascent": lh + 2 * i, "chars": ["\ue000"]}]},
+                  open(os.path.join(fd, f'logo_{i}.json'), 'w', encoding='utf-8'))
+    print('logo', lw, 'x', lh)
 
 # pack.mcmeta from A (range 15..99), description mentions both
 meta = json.load(open(os.path.join(P, 'pack.mcmeta'), encoding='utf-8'))
