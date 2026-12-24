@@ -1,7 +1,10 @@
-# SPRmine resource pack
+﻿# SPRmine resource pack
 
-Common pack: SPR-Drink + SPR-Mine (cooking, fishing, drinks, dialogues) + spr (logo, TAB icons, statuses moved to U+E301..E311) + LuxDialogues images + hub guide dialog frame (fonts sprhub:guide_*).
+Common pack (current: `SPRmine-pack-zh34.zip`, SHA-1 `25cf2c92e530434f0b01938e347a76d279a97ab9`).
 
-Main download for the test server is the game host itself (SPRHub2 pack server); this repository is the backup.
+Mirrors for the test server:
+- Game host (EU): `http://d25.joinserver.xyz:25777/SPRmine-pack-zh34.zip`
+- GitHub Raw: `https://raw.githubusercontent.com/b9rolike/sprmine-pack/main/SPRmine-pack.zip`
+- jsDelivr CDN: `https://cdn.jsdelivr.net/gh/b9rolike/sprmine-pack@main/SPRmine-pack.zip`
 
-Raw: https://raw.githubusercontent.com/b9rolike/sprmine-pack/main/SPRmine-pack.zip
+(The server config pins the exact commit hash so caches never serve an outdated pack.)
