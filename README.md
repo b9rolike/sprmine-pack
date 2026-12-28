@@ -1,9 +1,9 @@
 ﻿# SPRmine resource pack
 
-Common pack (current: `SPRmine-pack-orbit3.zip`, SHA-1 `64deef4ee11c375de2eead4fffc58ff9c3d5b6fa`).
+Common pack (current: `SPRmine-pack-orbit4.zip`, SHA-1 `72fd2e6878a3e21bdc14641e2db1279212868ca2`).
 
 Mirrors for the test server:
-- Game host (EU): `http://d25.joinserver.xyz:25777/SPRmine-pack-orbit3.zip`
+- Game host (EU): `http://d25.joinserver.xyz:25777/SPRmine-pack-orbit4.zip`
 - GitHub Raw: `https://raw.githubusercontent.com/b9rolike/sprmine-pack/main/SPRmine-pack.zip`
 - jsDelivr CDN: `https://cdn.jsdelivr.net/gh/b9rolike/sprmine-pack@main/SPRmine-pack.zip`
 
